@@ -24,6 +24,22 @@ const FURIOUS: Record<Coat, Colors> = {
 }
 const FIXED: Colors = { K: '#160404', W: '#e07a50', T: '#8ab4dc', G: '#a3a3a1', g: '#666664', Y: '#e8a840', y: '#c07c2c' }
 
+/** The helpers' own colors, body and limbs, the easiest to tell apart first. Coco's red and its twin's purple are not among them. */
+const HUES = [
+  ['#2f7de0', '#5a9cf0'], ['#f2c21a', '#d9a400'], ['#2fa84f', '#55c472'], ['#ff8a1f', '#e06f00'], ['#ff6fb5', '#e64f9a'],
+  ['#17b8b0', '#0f948e'], ['#e8e4da', '#c4beb0'], ['#9a6236', '#b97c4c'], ['#a6e22e', '#86bd16'], ['#6a5cff', '#8a7fff'],
+  ['#7fd4ff', '#55b8ea'], ['#ffb38a', '#f0946a'], ['#8a939e', '#a9b1ba'], ['#0f7a5a', '#1b9a74'], ['#c9a6ff', '#ab82ee'],
+  ['#9c8f1e', '#bcae3a'], ['#8ff0c0', '#62d6a0'], ['#1f4fa0', '#3a6cc4'], ['#fff07a', '#e0cf4e'], ['#ff4fe0', '#d930bc'],
+] as const
+export const HUE_COUNT = HUES.length
+
+/** The colors of helper coat `n`. After the last hue the limbs take another one's, so no two coats are the same. */
+export function helperColors(n: number): Colors {
+  const [body, limbs] = HUES[n % HUE_COUNT]!
+  const round = Math.floor(n / HUE_COUNT) % HUE_COUNT
+  return { B: body, A: round === 0 ? limbs : HUES[(n + round) % HUE_COUNT]![0], K: FIXED.K! }
+}
+
 /** The color of each letter of a pose. */
 export const colorsOf = (look: Look, coat: Coat): Colors =>
   ({ ...COATS[coat], ...FIXED, ...(MOTIONS[look].isFurious && FURIOUS[coat]) })

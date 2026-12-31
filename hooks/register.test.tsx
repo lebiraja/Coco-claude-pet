@@ -213,3 +213,26 @@ test('terminal: the prompt text stays out of what is drawn', async ($, on) => {
   expect(drawn.includes('secret')).toBe(false)
   await ui.unmount()
 })
+
+test('terminal: a small Coco for each subagent, and a count when there is no picture', async ($, on) => {
+  const clock = engine(on)
+  const agents = [
+    { id: 'a1', type: 'Explore', status: 'running', description: 'my secret plan' },
+    { id: 'a2', type: 'general-purpose', status: 'running', description: '' },
+  ]
+  on('agent.list', () => ({ value: agents }) as never)
+  await $.session.start(START)
+  const ui = await $.ui.mount(terminal(10))
+  await clock.advance(1_000)
+  const drawn = async () => JSON.stringify(await ui.drawn())
+  expect(await drawn()).toContain('"name":"Explore"')
+  expect(await drawn()).toContain('"name":"general"')
+  expect((await drawn()).includes('secret')).toBe(false)
+  agents[0]!.status = 'completed'
+  await clock.advance(1_000)
+  expect(await drawn()).toContain('"act":"done"')
+  await ui.unmount()
+  const tiny = await $.ui.mount(terminal(4))
+  expect(await tiny.find({ type: 'Text', text: /1 agent: 1 general/ })).toBeDefined()
+  await tiny.unmount()
+})

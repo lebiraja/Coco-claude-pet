@@ -1,18 +1,22 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { ClaudeStatus, Look, Pet, Rally } from '../types'
+import type { ClaudeStatus, Crowd, Look, Pet, Rally } from '../types'
 import { FULL_WIDTH, PET_HEIGHT, petSvg, rallySvg } from './art'
-import { FACES, STAGE_ROWS, hasRoom } from './cells'
+import { FACES, hasRoom } from './cells'
 import type { Actor, Scene } from './cells'
+import { NOBODY, crossMs, gather, tally } from './crowd'
+import type { Band } from './crowd'
 import { LAST_SPOT, follow, newPet, send, tick, touch, type, walkMs } from './mood'
 import type { Touch } from './mood'
 import { hit, land, newRally, wait } from './rally'
+import { lanesIn, roomFor, rowsFor } from './space'
 
 const petState = atom({ plugin: 'coco-pet', key: 'pet' } as const, newPet(0), { shape: 'pet-3' })
 const rallyState = atom({ plugin: 'coco-pet', key: 'rally' } as const, null)
 const bestState = atom({ plugin: 'coco-pet', key: 'best' } as const, 0)
 const hiddenState = atom({ plugin: 'coco-pet', key: 'isHidden' } as const, false)
+const crowdState = atom({ plugin: 'coco-pet', key: 'crowd' } as const, NOBODY)
 
 const TICK_MS = 1_000
 /** The laptop closes this long after the last change in the prompt box. */
@@ -58,6 +62,18 @@ async function look($: $, desk: Desk): Promise<void> {
   await change($, (pet, now) => tick(type(pet, isTyping, now), now))
 }
 
+/** Looks which subagents Claude has now. Asking each second also catches the ones that are stopped or resumed. */
+async function lookForHelpers($: $, size: Omit<Band, 'bigs'>): Promise<void> {
+  const agents = await $.agent.list().catch(() => null)
+  if (agents === null) return
+  const now = await $.clock.now()
+  const crowd = await read($, crowdState)
+  const coco = (await read($, petState)).spot / LAST_SPOT
+  const isRally = (await read($, rallyState)) !== null
+  const band = { ...size, bigs: isRally ? [1, 0] : [coco] }
+  if (gather(crowd, agents, band, now) !== crowd) await update($, crowdState, current => gather(current, agents, band, now))
+}
+
 async function play($: $, move: (rally: Rally, now: number) => Rally): Promise<void> {
   const now = await $.clock.now()
   const before = await read($, rallyState)
@@ -97,22 +113,29 @@ function rallyText(rally: Rally, best: number): string {
 }
 
 /** The same scene as the editor's, for the terminal's own drawing module. */
-function sceneOf(columns: number, pet: Pet, rally: Rally | null): Scene {
+function sceneOf(columns: number, pet: Pet, rally: Rally | null, { helpers, lanes }: Crowd): Scene {
+  const rows = rowsFor(lanes)
+  const crowd = helpers.map(helper => {
+    const { id, name, coat, act, beat, from, spot } = helper
+    return { key: id, name, coat, act, beat, from, to: spot, walkMs: crossMs(helper) }
+  })
   const at = (look: Look, coat: Actor['coat'], says: string, to: number, from = to, ms = 0): Actor =>
     ({ look, coat, says, from, to, walkMs: ms })
   if (rally === null) {
     const me = at(pet.look, 'red', pet.says, pet.spot / LAST_SPOT, pet.from / LAST_SPOT, walkMs(pet))
-    return { columns, beat: pet.beat, actors: [me], ball: null }
+    return { columns, rows, beat: pet.beat, actors: [me], ball: null, crowd }
   }
   const [twin, me] = twinLooks(rally)
   const actors = [at(twin, 'purple', '', 0), at(me, 'red', rallySays(pet, rally), 1)]
-  return { columns, beat: rally.flight, actors, ball: { phase: rally.phase, flightMs: rally.flightMs } }
+  return { columns, rows, beat: rally.flight, actors, ball: { phase: rally.phase, flightMs: rally.flightMs }, crowd }
 }
 
 export const register: Register = on => {
   // A background agent can outlive the turn, so its tools do not mean that Claude is busy.
   let isTurnRunning = false
   const desk: Desk = { draft: undefined, typedAt: -Infinity }
+  // The band's size at its last drawing.
+  const size = { columns: 80, maxLanes: 1 }
   const status = (): ClaudeStatus => (isTurnRunning ? 'working' : 'idle')
 
   on('session.start', async ($, e, next) => {
@@ -124,7 +147,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'coco', description: 'Play with Coco', argumentHint: '[pet|tickle|poke|feed|split|hit|hide|show]', immediate: true,
     })
-    $.clock.every(TICK_MS, () => void look($, desk))
+    $.clock.every(TICK_MS, () => void look($, desk).then(() => lookForHelpers($, size)))
     return started
   }).catch(($, e, next) => next(e))
 
@@ -246,19 +269,23 @@ export const register: Register = on => {
     const best = await read($, bestState)
     const { Box, Button, Client, Text } = $.ui.resolve(e)
     const { bodyColumns, maxRows } = e.props
+    const crowd = await read($, crowdState)
     const isFullscreen = e.viewport?.isFullscreen === true
+    size.columns = bodyColumns
+    size.maxLanes = lanesIn(roomFor(maxRows, isFullscreen))
     const isPicture = hasRoom(maxRows, bodyColumns, isFullscreen, rally !== null)
 
     const action = (key: string, hotkey: string, label: string, press: () => Promise<void>) => (
       <Button key={key} plain dimColor hotkey={hotkey} label={label} onPress={press} />
     )
+    const agents = tally(crowd, isPicture)
     // In one line nobody sees the ball, so Coco calls it.
     const says = rally === null ? pet.says : rallySays(pet, rally) || (rally.phase === 'back' ? 'Here it comes!' : '')
     return (
       <Box flexDirection="column">
         {isPicture && (
-          <Client key="stage" module="./terminal.tsx" width={bodyColumns} height={STAGE_ROWS}
-            props={sceneOf(bodyColumns, pet, rally)} />
+          <Client key="stage" module="./terminal.tsx" width={bodyColumns} height={rowsFor(crowd.lanes)}
+            props={sceneOf(bodyColumns, pet, rally, crowd)} />
         )}
         <Box flexDirection="row" flexWrap="nowrap" gap={2}>
           {!isPicture && <Text wrap="end">{`Coco ${FACES[pet.look]} ${says}`.trimEnd()}</Text>}
@@ -268,6 +295,7 @@ export const register: Register = on => {
             action(key, KEYS[kind], kind[0]!.toUpperCase() + kind.slice(1), () => touchPet($, kind)))}
           {action('split', KEYS.split, rally === null ? 'Split' : 'Join', () => split($))}
           {rally !== null && <Text wrap="end">{rallyText(rally, best)}</Text>}
+          {agents !== '' && <Text wrap="end">{agents}</Text>}
         </Box>
       </Box>
     )

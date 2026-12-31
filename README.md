@@ -15,7 +15,8 @@ There is no extra window to open. Coco makes no network or model calls, so it us
 | Claude Code extension in Antigravity | Yes, this is where it was built and tried |
 | Claude Code extension in VS Code | It should work the same way, but nobody has tried it yet |
 | Claude Code in a terminal (CLI) on Windows | Yes |
-| Claude Code in a terminal on Linux or a Mac | It should work the same way, but nobody has tried it yet |
+| Claude Code in a terminal on Linux | Yes |
+| Claude Code in a terminal on a Mac | It should work the same way, but nobody has tried it yet |
 | The desktop app | Not yet |
 
 You need a recent Claude Code. Coco was built and tested with version 2.1.358.
@@ -89,6 +90,22 @@ You can also click Coco in Claude Code's fullscreen layout: type `/tui fullscree
 
 Coco is about as small as Claude's own mascot. In a very small window it becomes a single line of text, such as `Coco (o_o)`. If your system or Claude Code is set to reduce motion, Coco stands still.
 
+### Subagents
+
+In the terminal, each subagent that Claude is running shows as a small Coco. It comes out from behind Coco.
+
+<p align="center"><img src="docs/subagents.png" alt="Coco with three small Cocos, for two Explore agents and one Plan agent" width="700"></p>
+
+- Each one has its own colors. A hat shows some jobs: a safari hat for explore and research, a hard hat for plan and architect, a green cap for test, debug and review.
+- They walk around, dance, do somersaults and fight: a cloud of dust, then one dances and the other is dizzy. An idle teammate sleeps.
+- Five or more do a stadium wave about every 25 seconds.
+- When its agent is done, it cheers, falls over and floats away as a ghost with a halo. A failed or stopped agent that Claude Code still lists leaves a grey ghost without one.
+- Beside the buttons is a live count, such as `3 agents: 2 Explore, 1 Plan`. Names show above their heads while they all fit in one row.
+
+The band grows from 4 up to 11 rows when there are many, and shrinks again. If the window has no room for all of them, the count says `(N not shown)`. The colors look best in a terminal with truecolor. With reduced motion, each act is one still picture. `/coco hide` hides them too.
+
+An agent that lives for less than a second may be missed, and agents inside a workflow do not show. The editor panel does not show small Cocos yet.
+
 ### Without a mouse
 
 Type `/coco` and one of these words:
@@ -105,6 +122,7 @@ Type `/coco` and one of these words:
 
 - Nothing leaves your computer: there are no network calls and no tracking.
 - To open the laptop, Coco checks once a second whether the text in the prompt box has changed. The text is compared in memory only. It is never saved, logged or sent, and a test checks that it stays out of the saved state.
+- To show small Cocos in the terminal, Coco asks Claude Code once a second for its list of subagents. It keeps only the id, type and status of each, not its description or prompt.
 - In a ball game in the terminal, Coco listens for the space bar, and checks that the prompt box is empty. It hears no other key you type.
 
 ## If something is wrong
@@ -135,6 +153,9 @@ If you already installed Coco from GitHub, uninstall it and run `claude plugin m
 | `hooks/mini.ts` | The small poses for the terminal, one letter for each point |
 | `hooks/cells.ts` | The terminal's picture, made of block characters |
 | `hooks/terminal.tsx` | Runs the picture inside the terminal |
+| `hooks/crowd.ts` | The small Cocos: who is here, where each goes and what it does |
+| `hooks/small.ts` | How a small Coco looks and moves |
+| `hooks/space.ts` | Where things fit in the terminal |
 | `hooks/mood.ts` | How Coco feels: patience, sleep, walking |
 | `hooks/rally.ts` | The rules of the ball game |
 | `hooks/register.tsx` | Listens to Claude Code and draws the panel |

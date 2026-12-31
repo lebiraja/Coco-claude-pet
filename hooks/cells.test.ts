@@ -2,15 +2,16 @@ import { expect, test } from 'claude-code/testing'
 
 import type { Look } from '../types'
 import { colorsOf } from './art'
-import { FACES, STAGE_ROWS, frameOf, hasRoom, momentAt, zoneAt } from './cells'
+import { FACES, frameOf, hasRoom, momentAt, zoneAt } from './cells'
 import type { Actor, Run, Scene } from './cells'
 import { DRAWINGS, WALK } from './mini'
+import { STAGE_ROWS } from './space'
 
 const LOOKS = Object.keys(DRAWINGS) as Look[]
 const actor = (look: Look, more: Partial<Actor> = {}): Actor =>
   ({ look, coat: 'red', says: '', from: 0, to: 0, walkMs: 0, ...more })
 const scene = (more: Partial<Scene> = {}): Scene =>
-  ({ columns: 80, beat: 0, actors: [actor('idle')], ball: null, ...more })
+  ({ columns: 80, rows: STAGE_ROWS, beat: 0, actors: [actor('idle')], ball: null, crowd: [], ...more })
 const frameAt = (it: Scene, ms: number, isStill = false) => frameOf(it, momentAt(it, ms, isStill))
 const lines = (frame: Run[][]) => frame.map(row => row.map(run => run.text).join(''))
 const text = (frame: Run[][]) => lines(frame).join('\n')
@@ -117,4 +118,12 @@ test('every drawing has the right size, and no eye touches the edge of the head'
       expect(/(^|\.)K|K(\.|$)/.test(line)).toBe(false)
     }
   }
+})
+
+test('on a taller stage Coco stays on the ground, and is still clicked there', () => {
+  const tall = scene({ rows: 8 })
+  const frame = lines(frameAt(tall, 0))
+  expect(frame.length).toBe(8)
+  expect(frame.slice(4)).toEqual(lines(frameAt(scene(), 0)))
+  expect([4, 5, 6, 7].map(row => zoneAt(tall, momentAt(tall, 0), 5, row))).toEqual([null, 'head', 'body', 'feet'])
 })
